@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ComEd Hourly Pricing Widget</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'SF Pro Display', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* macOS Sonoma / Sequoia Wallpaper-inspired ambient backdrop */
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .desktop-wallpaper-dark {
+      background:
+        radial-gradient(circle at 18% 22%, rgba(56, 189, 248, 0.22), transparent 42%),
+        radial-gradient(circle at 82% 18%, rgba(168, 85, 247, 0.22), transparent 45%),
+        radial-gradient(circle at 75% 84%, rgba(16, 185, 129, 0.16), transparent 45%),
+        linear-gradient(135deg, #090d16 0%, #111827 50%, #0b1120 100%);
+    }
+
+    .desktop-wallpaper-light {
+      background:
+        radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.28), transparent 45%),
+        radial-gradient(circle at 80% 20%, rgba(244, 114, 182, 0.2), transparent 45%),
+        radial-gradient(circle at 70% 85%, rgba(52, 211, 153, 0.22), transparent 45%),
+        linear-gradient(135deg, #e2e8f0 0%, #f1f5f9 50%, #e0f2fe 100%);
+    }
+
+    /* Transparent Wallpaper Mode for Plash / Übersicht */
+    .desktop-wallpaper-transparent {
+      background: transparent !important;
+    }
+
+    /* Frosted macOS Widget Glass */
+    .glass-panel {
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+    }
+
+    /* Subtle macOS-style scrollbars inside the widget body */
+    .widget-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .widget-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .widget-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    .widget-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.55);
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    @keyframes pulse-ring {
+      0% { transform: scale(0.85); opacity: 0.85; }
+      70% { transform: scale(1.75); opacity: 0; }
+      100% { transform: scale(1.75); opacity: 0; }
+    }
+    .live-pulse::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background-color: currentColor;
+      animation: pulse-ring 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+
+    @keyframes spin-once {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .animate-spin-once {
+      animation: spin-once 0.6s ease-in-out;
+    }
+  </style>
+</head>
+<body id="appBody" class="desktop-wallpaper-dark min-h-screen flex items-center justify-center p-4 sm:p-6 transition-colors duration-500 selection:bg-sky-500/30">
+
+  <!-- Main Widget Container -->
+  <main id="widgetContainer" class="w-full max-w-[540px] transition-all duration-300 ease-out">
+    <div class="glass-panel rounded-[28px] bg-white/80 dark:bg-slate-900/75 border border-white/60 dark:border-white/[0.12] shadow-[0_24px_60px_-15px_rgba(0,0,0,0.25)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65)] overflow-hidden transition-all duration-300 flex flex-col max-h-[86vh]">
+
+      <!-- Top macOS Widget Header Bar (Pinned) -->
+      <header class="px-5 pt-4 pb-3 flex items-center justify-between gap-2 border-b border-slate-200/60 dark:border-white/[0.07] shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <!-- ComEd Inspired Electric Bolt Badge -->
+          <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 flex items-center justify-center text-white shadow-sm shrink-0">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M13 2L4.09 12.97A1 1 0 0 0 4.86 14.5H11v7.5l8.91-10.97a1 1 0 0 0-.77-1.53H13V2z"/>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h1 class="text-sm font-bold tracking-tight text-slate-900 dark:text-white truncate">ComEd Hourly Pricing</h1>
+              <span id="liveBadge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                <span class="relative w-1.5 h-1.5 rounded-full bg-emerald-500 text-emerald-500 live-pulse"></span>
+                <span id="liveBadgeText">Live</span>
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Northern Illinois • Central Time (CT)</p>
+          </div>
+        </div>
+
+        <!-- Widget Controls -->
+        <div class="flex items-center gap-1 shrink-0">
+          <!-- Desktop Position & Wallpaper Controls -->
+          <div class="relative">
+            <button id="positionMenuBtn" title="Desktop Corner & Transparency" class="p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/10 transition active:scale-95">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                <circle cx="15" cy="9" r="2" fill="currentColor"></circle>
+              </svg>
+            </button>
+
+            <!-- Popover Menu for Corner Pinning & Transparent Backdrop -->
+            <div id="positionPopover" class="hidden absolute right-0 mt-2 w-52 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/80 dark:border-white/15 shadow-xl p-3 z-30 text-xs">
+              <div class="font-semibold text-slate-700 dark:text-slate-200 mb-2">Desktop Position</div>
+              <div class="grid grid-cols-3 gap-1.5 mb-3">
+                <button data-pos="top-left" class="pos-btn py-1.5 px-2 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-sky-500/15 text-[11px] font-medium text-slate-700 dark:text-slate-300 transition">Top Left</button>
+                <button data-pos="center" class="pos-btn py-1.5 px-2 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-sky-500/15 text-[11px] font-medium text-slate-700 dark:text-slate-300 transition">Center</button>
+                <button data-pos="top-right" class="pos-btn py-1.5 px-2 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-sky-500/15 text-[11px] font-medium text-slate-700 dark:text-slate-300 transition">Top Right</button>
+                <button data-pos="bottom-left" class="pos-btn py-1.5 px-2 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-sky-500/15 text-[11px] font-medium text-slate-700 dark:text-slate-300 transition">Bot Left</button>
+                <div class="flex items-center justify-center text-[10px] text-slate-400">Mac</div>
+                <button data-pos="bottom-right" class="pos-btn py-1.5 px-2 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-sky-500/15 text-[11px] font-medium text-slate-700 dark:text-slate-300 transition">Bot Right</button>
+              </div>
+              <div class="pt-2 border-t border-slate-200/70 dark:border-white/10 flex items-center justify-between">
+                <span class="text-[11px] font-medium text-slate-600 dark:text-slate-300">Clear Backdrop</span>
+                <button id="transparentToggle" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-slate-200 transition">Off</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Compact Widget Mode Toggle -->
+          <button id="compactToggle" title="Toggle Compact Desktop Widget Mode" class="p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/10 transition active:scale-95">
+            <svg id="compactIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="4 14 10 14 10 20"></polyline>
+              <polyline points="20 10 14 10 14 4"></polyline>
+              <line x1="14" y1="10" x2="21" y2="3"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+          </button>
+
+          <!-- Theme Toggle (Dark / Light macOS appearance) -->
+          <button id="themeToggle" title="Switch Light / Dark Appearance" class="p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/10 transition active:scale-95">
+            <svg id="sunIcon" class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="5"></circle>
+              <line x1="12" y1="1" x2="12" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="23"></line>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+              <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+              <line x1="1" y1="12" x2="3" y2="12"></line>
+              <line x1="21" y1="12" x2="23" y2="12"></line>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+              <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+            </svg>
+            <svg id="moonIcon" class="w-4 h-4 block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+
+          <!-- Manual Refresh Button -->
+          <button id="refreshBtn" title="Refresh Prices Now" class="p-2 rounded-xl text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-white/10 transition active:scale-95">
+            <svg id="refreshIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <polyline points="1 20 1 14 7 14"></polyline>
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Scrollable Widget Content Area -->
+      <div id="widgetScrollArea" class="overflow-y-auto widget-scroll flex-1 min-h-0">
+
+        <!-- Hero Pricing Section -->
+        <section class="p-5 pb-4">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <!-- Primary: Real-Time Hourly Price (Latest 5-Minute Interval) -->
+            <div>
+              <div class="flex items-center gap-2 mb-1">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Real-Time Hourly Price</span>
+                <span id="currentHourWindow" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-200/70 dark:bg-white/[0.07] text-slate-600 dark:text-slate-300 tabular-nums">--:-- CT</span>
+              </div>
+              <div class="flex items-baseline gap-1.5">
+                <span id="realTimePriceValue" class="text-5xl sm:text-6xl font-extrabold tracking-tight tabular-nums text-slate-900 dark:text-white leading-none">--.-</span>
+                <span class="text-xl sm:text-2xl font-bold text-slate-400 dark:text-slate-500">¢/kWh</span>
+              </div>
+            </div>
+
+            <!-- Secondary: Current Hour Running Average -->
+            <div class="sm:text-right flex sm:flex-col items-center sm:items-end justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200/60 dark:border-white/[0.07]">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Current Hour Avg</span>
+              <div class="flex items-baseline gap-2">
+                <span id="hourAvgPriceValue" class="text-2xl font-bold tabular-nums text-slate-800 dark:text-slate-100">--.-¢</span>
+                <span id="priceDeltaPill" class="text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-white/[0.08] text-slate-600 dark:text-slate-300 tabular-nums">--</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Status Guidance Banner -->
+          <div id="statusBanner" class="mt-4 px-3.5 py-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between gap-3 transition-colors duration-300">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
+              <div class="min-w-0">
+                <div id="statusTitle" class="text-xs font-bold text-emerald-700 dark:text-emerald-300 truncate">Loading live ComEd rates...</div>
+                <div id="statusSubtitle" class="text-[11px] text-emerald-700/80 dark:text-emerald-300/75 truncate">Fetching 5-minute interval and hourly feed</div>
+              </div>
+            </div>
+            <span id="statusTierPill" class="px-2.5 py-1 rounded-xl text-[11px] font-bold uppercase tracking-wide bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 shrink-0">--</span>
+          </div>
+
+          <!-- Price Watch Timer Card -->
+          <div id="watchTimerCard" class="mt-3 px-3.5 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/[0.08] transition-all duration-300">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-6 h-6 rounded-lg bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="13" r="8"></circle>
+                    <path d="M12 9v4l2.5 1.5"></path>
+                    <path d="M5 3L2 6"></path>
+                    <path d="M22 6l-3-3"></path>
+                  </svg>
+                </span>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-xs font-bold text-slate-800 dark:text-slate-100">Price Watch Timer</span>
+                    <span id="watchActiveBadge" class="hidden px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-sky-500/20 text-sky-600 dark:text-sky-300">Watching</span>
+                  </div>
+                  <div id="watchStatusText" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Alert if price rises above 5.0¢ while running</div>
+                </div>
+              </div>
+
+              <!-- Live Timer Countdown or Start/Stop Button -->
+              <div class="flex items-center gap-2 shrink-0">
+                <span id="watchCountdownDisplay" class="hidden text-sm font-extrabold tabular-nums text-sky-600 dark:text-sky-400">01:00:00</span>
+                <button id="watchToggleBtn" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-500 hover:bg-sky-600 text-white shadow-sm transition active:scale-95">
+                  Start
+                </button>
+              </div>
+            </div>
+
+            <!-- Timer Duration & Threshold Controls -->
+            <div id="watchControlsRow" class="mt-2.5 pt-2.5 border-t border-slate-200/60 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <!-- Duration Presets -->
+              <div class="flex items-center gap-1">
+                <span class="text-slate-400 dark:text-slate-500 mr-0.5 font-medium">For:</span>
+                <button data-mins="30" class="watch-dur-btn px-2 py-0.5 rounded-lg font-semibold bg-slate-200/70 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 hover:bg-slate-300/70 dark:hover:bg-white/10 transition">30m</button>
+                <button data-mins="60" class="watch-dur-btn px-2 py-0.5 rounded-lg font-semibold bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/30 transition">1h</button>
+                <button data-mins="120" class="watch-dur-btn px-2 py-0.5 rounded-lg font-semibold bg-slate-200/70 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 hover:bg-slate-300/70 dark:hover:bg-white/10 transition">2h</button>
+                <button data-mins="240" class="watch-dur-btn px-2 py-0.5 rounded-lg font-semibold bg-slate-200/70 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 hover:bg-slate-300/70 dark:hover:bg-white/10 transition">4h</button>
+              </div>
+
+              <!-- Threshold & Chime Toggle -->
+              <div class="flex items-center gap-2">
+                <label class="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 font-medium">
+                  <span>Limit:</span>
+                  <input id="watchThresholdInput" type="number" step="0.5" value="5.0" class="w-14 px-1.5 py-0.5 rounded-lg bg-white dark:bg-black/40 border border-slate-300/70 dark:border-white/15 text-slate-900 dark:text-white font-bold text-right tabular-nums focus:outline-none focus:border-sky-500" />
+                  <span>¢</span>
+                </label>
+
+                <button id="watchSoundBtn" title="Toggle Audio Chime Alert" class="p-1.5 rounded-lg bg-slate-200/70 dark:bg-white/[0.06] text-sky-600 dark:text-sky-400 hover:bg-slate-300/70 dark:hover:bg-white/10 transition">
+                  <svg id="soundOnIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                  </svg>
+                  <svg id="soundOffIcon" class="w-3.5 h-3.5 hidden text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <line x1="23" y1="9" x2="17" y2="15"></line>
+                    <line x1="17" y1="9" x2="23" y2="15"></line>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <!-- In-Widget Alert Banner (Visible if threshold breached while running) -->
+            <div id="watchTriggeredBanner" class="hidden mt-2.5 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2 h-2 rounded-full bg-rose-500 animate-ping shrink-0"></span>
+                <span id="watchTriggeredText" class="text-[11px] font-bold text-rose-700 dark:text-rose-300 truncate">Price exceeded 5.0¢!</span>
+              </div>
+              <button id="dismissAlertBtn" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-700 dark:text-rose-200 hover:bg-rose-500/30 shrink-0">Acknowledge</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Expandable Full Dashboard Body (Hidden in Compact Widget Mode) -->
+        <div id="fullDashboardBody" class="transition-all duration-300">
+
+          <!-- Interactive Trend Chart Card -->
+          <section class="px-5 pb-4">
+            <div class="rounded-2xl bg-slate-100/75 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/[0.07] p-3.5">
+              <!-- Chart Header & Timeframe Selector -->
+              <div class="flex items-center justify-between gap-2 mb-2.5">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate">5-Minute Trend</span>
+                  <div class="hidden sm:flex items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400 shrink-0">
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-[#06b6d4] inline-block"></span>&lt;0¢</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-[#39b54a] inline-block"></span>0–8¢</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-[#d48238] inline-block"></span>8–14¢</span>
+                    <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-[#c9002b] inline-block"></span>&gt;14¢</span>
+                  </div>
+                </div>
+
+                <!-- Segmented Control (macOS style) -->
+                <div class="inline-flex p-0.5 rounded-xl bg-slate-200/80 dark:bg-black/40 border border-slate-300/50 dark:border-white/[0.06] shrink-0" role="group" aria-label="Chart Timeframe">
+                  <button data-hours="6" class="tf-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold transition bg-white dark:bg-slate-700/90 text-slate-900 dark:text-white shadow-sm">6H</button>
+                  <button data-hours="12" class="tf-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">12H</button>
+                  <button data-hours="24" class="tf-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">24H</button>
+                </div>
+              </div>
+
+              <!-- SVG Sparkline / Area Chart Container -->
+              <div id="chartWrapper" class="relative w-full h-[168px] select-none touch-none">
+                <svg id="priceChart" class="w-full h-full overflow-visible" preserveAspectRatio="none"></svg>
+
+                <!-- Floating Hover Tooltip -->
+                <div id="chartTooltip" class="pointer-events-none opacity-0 transition-opacity duration-150 absolute top-1 left-1 z-10 px-2.5 py-1.5 rounded-xl bg-slate-900/95 dark:bg-slate-800/95 text-white border border-white/15 shadow-lg text-xs">
+                  <div id="tooltipPrice" class="font-bold tabular-nums text-emerald-400">--.- ¢/kWh</div>
+                  <div id="tooltipTime" class="text-[10px] text-slate-300 tabular-nums">--:-- -- CT</div>
+                </div>
+              </div>
+
+              <!-- X-Axis Time Labels (Dynamically Populated with Intermediate Ticks) -->
+              <div id="mainXAxisLabels" class="mt-1.5 pl-9 pr-1 flex items-center justify-between text-[10px] font-medium text-slate-400 dark:text-slate-500 tabular-nums">
+                <span>--:--</span>
+                <span>--:--</span>
+                <span>--:--</span>
+                <span>--:--</span>
+                <span>Now</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Quick Stats Grid (Today's Low, High, 24h Average) -->
+          <section class="px-5 pb-4 grid grid-cols-3 gap-2.5">
+            <div class="rounded-2xl bg-slate-100/75 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/[0.07] p-3">
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">24h Low</div>
+              <div id="statLow" class="text-base sm:text-lg font-bold tabular-nums text-emerald-600 dark:text-emerald-400 mt-0.5">--.-¢</div>
+              <div id="statLowTime" class="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">--:-- --</div>
+            </div>
+
+            <div class="rounded-2xl bg-slate-100/75 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/[0.07] p-3">
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">24h High</div>
+              <div id="statHigh" class="text-base sm:text-lg font-bold tabular-nums text-rose-600 dark:text-rose-400 mt-0.5">--.-¢</div>
+              <div id="statHighTime" class="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">--:-- --</div>
+            </div>
+
+            <div class="rounded-2xl bg-slate-100/75 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/[0.07] p-3">
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">24h Avg</div>
+              <div id="statAvg" class="text-base sm:text-lg font-bold tabular-nums text-slate-800 dark:text-slate-100 mt-0.5">--.-¢</div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">288 intervals</div>
+            </div>
+          </section>
+
+          <!-- Time-of-Day Window Breakdowns (Scrollable Below Main View) -->
+          <section class="px-5 pb-5 space-y-3">
+            <div class="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-white/[0.07]">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Time-of-Day Windows</span>
+              <span class="text-[10px] text-slate-400 dark:text-slate-500">Most recent completed or active window</span>
+            </div>
+
+            <!-- 1) Overnight: 9 PM - 7 AM -->
+            <div class="rounded-2xl bg-slate-100/75 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/[0.07] p-3.5">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-xs font-bold text-slate-800 dark:text-slate-100">1. Overnight</span>
+                  <span id="winOvernightDateLabel" class="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">--</span>
+                  <span id="winOvernightBadge" class="hidden px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">Active</span>
+                </div>
+                <div class="text-[11px] font-semibold tabular-nums text-slate-600 dark:text-slate-300 shrink-0">
+                  Avg <span id="winOvernightAvg" class="font-bold text-slate-900 dark:text-white">--.-¢</span>
+                  <span class="mx-1 opacity-40">•</span>
+                  Low <span id="winOvernightLow" class="font-bold text-emerald-600 dark:text-emerald-400">--.-¢</span>
+                </div>
+              </div>
+              <div id="winOvernightWrapper" class="relative w-full h-[108px] select-none touch-none">
+                <svg id="winOvernightChart" class="w-full h-full overflow-visible" preserveAspectRatio="none"></svg>
+                <div id="winOvernightTooltip" class="pointer-events-none opacity-0 transition-opacity duration-150 absolute top-1 left-1 z-10 px-2 py-1 rounded-lg bg-slate-900/95 dark:bg-slate-800/95 text-white border border-white/15 shadow-md text-[10px]">
+                  <div class="tip-price font-bold tabular-nums">--.- ¢/kWh</div>
+                  <div class="tip-time text-[9px] text-slate-300 tabular-nums">--:-- -- CT</div>
+                </div>
+              </div>
+              <div class="mt-1.5 pl-8 pr-1 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
+                <span>9 PM</span>
+                <span>11 PM</span>
+                <span>1 AM</span>
+                <span>3 AM</span>
+                <span>5 AM</span>
+                <span>7 AM</span>
+              </div>
+            </div>
+
+            <!-- 2) Morning: 5 AM - 11 AM -->
+            <div class="rounded-2xl bg-slate-100/75 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/[0.07] p-3.5">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-xs font-bold text-slate-800 dark:text-slate-100">2. Morning</span>
+                  <span id="winMorningDateLabel" class="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">--</span>
+                  <span id="winMorningBadge" class="hidden px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">Active</span>
+                </div>
+                <div class="text-[11px] font-semibold tabular-nums text-slate-600 dark:text-slate-300 shrink-0">
+                  Avg <span id="winMorningAvg" class="font-bold text-slate-900 dark:text-white">--.-¢</span>
+                  <span class="mx-1 opacity-40">•</span>
+                  High <span id="winMorningHigh" class="font-bold text-amber-600 dark:text-amber-400">--.-¢</span>
+                </div>
+              </div>
+              <div id="winMorningWrapper" class="relative w-full h-[108px] select-none touch-none">
+                <svg id="winMorningChart" class="w-full h-full overflow-visible" preserveAspectRatio="none"></svg>
+                <div id="winMorningTooltip" class="pointer-events-none opacity-0 transition-opacity duration-150 absolute top-1 left-1 z-10 px-2 py-1 rounded-lg bg-slate-900/95 dark:bg-slate-800/95 text-white border border-white/15 shadow-md text-[10px]">
+                  <div class="tip-price font-bold tabular-nums">--.- ¢/kWh</div>
+                  <div class="tip-time text-[9px] text-slate-300 tabular-nums">--:-- -- CT</div>
+                </div>
+              </div>
+              <div class="mt-1.5 pl-8 pr-1 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
+                <span>5 AM</span>
+                <span>6 AM</span>
+                <span>7 AM</span>
+                <span>8 AM</span>
+                <span>9 AM</span>
+                <span>10 AM</span>
+                <span>11 AM</span>
+              </div>
+            </div>
+
+            <!-- 3) Evening: 3 PM - 10 PM -->
+            <div class="rounded-2xl bg-slate-100/75 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/[0.07] p-3.5">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-xs font-bold text-slate-800 dark:text-slate-100">3. Evening</span>
+                  <span id="winEveningDateLabel" class="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">--</span>
+                  <span id="winEveningBadge" class="hidden px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">Active</span>
+                </div>
+                <div class="text-[11px] font-semibold tabular-nums text-slate-600 dark:text-slate-300 shrink-0">
+                  Avg <span id="winEveningAvg" class="font-bold text-slate-900 dark:text-white">--.-¢</span>
+                  <span class="mx-1 opacity-40">•</span>
+                  High <span id="winEveningHigh" class="font-bold text-rose-600 dark:text-rose-400">--.-¢</span>
+                </div>
+              </div>
+              <div id="winEveningWrapper" class="relative w-full h-[108px] select-none touch-none">
+                <svg id="winEveningChart" class="w-full h-full overflow-visible" preserveAspectRatio="none"></svg>
+                <div id="winEveningTooltip" class="pointer-events-none opacity-0 transition-opacity duration-150 absolute top-1 left-1 z-10 px-2 py-1 rounded-lg bg-slate-900/95 dark:bg-slate-800/95 text-white border border-white/15 shadow-md text-[10px]">
+                  <div class="tip-price font-bold tabular-nums">--.- ¢/kWh</div>
+                  <div class="tip-time text-[9px] text-slate-300 tabular-nums">--:-- -- CT</div>
+                </div>
+              </div>
+              <div class="mt-1.5 pl-8 pr-1 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
+                <span>3 PM</span>
+                <span>4 PM</span>
+                <span>5 PM</span>
+                <span>6 PM</span>
+                <span>7 PM</span>
+                <span>8 PM</span>
+                <span>9 PM</span>
+                <span>10 PM</span>
+              </div>
+            </div>
+          </section>
+
+        </div>
+      </div>
+
+      <!-- Widget Footer: Auto-Refresh & Mac Desktop Tip (Pinned) -->
+      <footer class="px-5 py-3 bg-slate-100/60 dark:bg-black/25 border-t border-slate-200/60 dark:border-white/[0.07] flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+        <div class="flex items-center gap-2">
+          <span id="lastUpdatedText">Updated --:-- --</span>
+          <span>•</span>
+          <span id="countdownText" class="tabular-nums">Next in 5:00</span>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <button id="macHelpBtn" class="font-medium text-sky-600 dark:text-sky-400 hover:underline">Mac Widget Setup</button>
+          <a href="https://hourlypricing.comed.com/live-prices/" target="_blank" rel="noopener noreferrer" class="font-medium text-slate-600 dark:text-slate-300 hover:underline inline-flex items-center gap-1">
+            ComEd
+            <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <line x1="10" y1="14" x2="21" y2="3"></line>
+            </svg>
+          </a>
+        </div>
+      </footer>
+    </div>
+  </main>
+
+  <!-- macOS Desktop Widget Setup Modal -->
+  <div id="macHelpModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/15 p-6 shadow-2xl text-slate-800 dark:text-slate-100">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-bold">Pin to Your Mac Desktop</h2>
+        <button id="closeMacHelpBtn" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="space-y-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+        <div class="p-3 rounded-2xl bg-slate-100 dark:bg-white/[0.05]">
+          <div class="font-bold text-slate-900 dark:text-white mb-1">1. Desktop Wallpaper Widget (Plash)</div>
+          <p>Save this file as <code class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-black/40">index.html</code> inside a folder, open that folder in <strong>Plash</strong>, and press <kbd class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-black/40">⌥⌘B</kbd> (Browsing Mode) whenever you want to scroll or interact.</p>
+        </div>
+        <div class="p-3 rounded-2xl bg-slate-100 dark:bg-white/[0.05]">
+          <div class="font-bold text-slate-900 dark:text-white mb-1">2. Standalone Mac App (Safari)</div>
+          <p>Open in <strong>Safari</strong>, then click <strong>File → Add to Dock…</strong> to run it as its own lightweight floating macOS app window.</p>
+        </div>
+        <div class="p-3 rounded-2xl bg-slate-100 dark:bg-white/[0.05]">
+          <div class="font-bold text-slate-900 dark:text-white mb-1">3. Menu Bar Dropdown (MenubarX)</div>
+          <p>Load this file into <strong>MenubarX</strong> and toggle <strong>Compact Mode</strong> for one-click pricing in your top Mac menu bar.</p>
+        </div>
+      </div>
+      <button id="gotItBtn" class="mt-5 w-full py-2.5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-semibold text-xs hover:opacity-90 transition">Done</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ComEd Public Live Pricing JSON Endpoints
+      const COMED_ENDPOINTS = {
+        currentHourAvg: 'https://hourlypricing.comed.com/api?type=currenthouraverage',
+        fiveMinuteFeed: 'https://hourlypricing.comed.com/api?type=5minutefeed'
+      };
+
+      // Application State
+      const state = {
+        hourAvg: null,
+        hourAvgMillis: null,
+        feed5Min: [],
+        timeframeHours: 6,
+        isCompact: false,
+        isSimulated: false,
+        secondsRemaining: 300,
+        position: localStorage.getItem('comed_widget_pos') || 'center',
+        isTransparent: localStorage.getItem('comed_widget_transparent') === 'true',
+        watch: {
+          active: false,
+          durationMins: Number(localStorage.getItem('comed_watch_mins')) || 60,
+          remainingSecs: 3600,
+          threshold: Number(localStorage.getItem('comed_watch_limit')) || 5.0,
+          soundEnabled: localStorage.getItem('comed_watch_sound') !== 'false',
+          hasAlertedForCurrentBreach: false
+        }
+      };
+
+      // DOM Element Map
+      const el = {
+        appBody: document.getElementById('appBody'),
+        widgetContainer: document.getElementById('widgetContainer'),
+        fullDashboardBody: document.getElementById('fullDashboardBody'),
+        liveBadge: document.getElementById('liveBadge'),
+        liveBadgeText: document.getElementById('liveBadgeText'),
+        realTimePriceValue: document.getElementById('realTimePriceValue'),
+        currentHourWindow: document.getElementById('currentHourWindow'),
+        hourAvgPriceValue: document.getElementById('hourAvgPriceValue'),
+        priceDeltaPill: document.getElementById('priceDeltaPill'),
+        statusBanner: document.getElementById('statusBanner'),
+        statusDot: document.getElementById('statusDot'),
+        statusTitle: document.getElementById('statusTitle'),
+        statusSubtitle: document.getElementById('statusSubtitle'),
+        statusTierPill: document.getElementById('statusTierPill'),
+        priceChart: document.getElementById('priceChart'),
+        chartWrapper: document.getElementById('chartWrapper'),
+        chartTooltip: document.getElementById('chartTooltip'),
+        tooltipPrice: document.getElementById('tooltipPrice'),
+        tooltipTime: document.getElementById('tooltipTime'),
+        mainXAxisLabels: document.getElementById('mainXAxisLabels'),
+        statLow: document.getElementById('statLow'),
+        statLowTime: document.getElementById('statLowTime'),
+        statHigh: document.getElementById('statHigh'),
+        statHighTime: document.getElementById('statHighTime'),
+        statAvg: document.getElementById('statAvg'),
+        lastUpdatedText: document.getElementById('lastUpdatedText'),
+        countdownText: document.getElementById('countdownText'),
+        refreshBtn: document.getElementById('refreshBtn'),
+        refreshIcon: document.getElementById('refreshIcon'),
+        themeToggle: document.getElementById('themeToggle'),
+        compactToggle: document.getElementById('compactToggle'),
+        positionMenuBtn: document.getElementById('positionMenuBtn'),
+        positionPopover: document.getElementById('positionPopover'),
+        transparentToggle: document.getElementById('transparentToggle'),
+        macHelpBtn: document.getElementById('macHelpBtn'),
+        macHelpModal: document.getElementById('macHelpModal'),
+        closeMacHelpBtn: document.getElementById('closeMacHelpBtn'),
+        gotItBtn: document.getElementById('gotItBtn'),
+        watchTimerCard: document.getElementById('watchTimerCard'),
+        watchActiveBadge: document.getElementById('watchActiveBadge'),
+        watchStatusText: document.getElementById('watchStatusText'),
+        watchCountdownDisplay: document.getElementById('watchCountdownDisplay'),
+        watchToggleBtn: document.getElementById('watchToggleBtn'),
+        watchThresholdInput: document.getElementById('watchThresholdInput'),
+        watchSoundBtn: document.getElementById('watchSoundBtn'),
+        soundOnIcon: document.getElementById('soundOnIcon'),
+        soundOffIcon: document.getElementById('soundOffIcon'),
+        watchTriggeredBanner: document.getElementById('watchTriggeredBanner'),
+        watchTriggeredText: document.getElementById('watchTriggeredText'),
+        dismissAlertBtn: document.getElementById('dismissAlertBtn')
+      };
+
+      // Formatters for Central Time (ComEd Service Territory: America/Chicago)
+      function formatPrice(val) {
+        if (val === null || val === undefined || Number.isNaN(val)) return '--.-';
+        return Number(val).toFixed(1);
+      }
+
+      function formatCTTime(millis) {
+        try {
+          return new Intl.DateTimeFormat('en-US', {
+            timeZone: 'America/Chicago',
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: true
+          }).format(new Date(Number(millis)));
+        } catch (e) {
+          const d = new Date(Number(millis));
+          return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        }
+      }
+
+      function formatCTShortDate(millis) {
+        try {
+          return new Intl.DateTimeFormat('en-US', {
+            timeZone: 'America/Chicago',
+            month: 'short',
+            day: 'numeric'
+          }).format(new Date(Number(millis)));
+        } catch (e) {
+          return '';
+        }
+      }
+
+      function getCTParts(millis) {
+        const parts = new Intl.DateTimeFormat('en-US', {
+          timeZone: 'America/Chicago',
+          year: 'numeric',
+          month: 'numeric',
+          day: 'numeric',
+          hour: 'numeric',
+          minute: 'numeric',
+          hour12: false
+        }).formatToParts(new Date(Number(millis)));
+        const map = {};
+        parts.forEach((p) => { map[p.type] = Number(p.value); });
+        if (map.hour === 24) map.hour = 0;
+        return map;
+      }
+
+      // Color Helper aligned with ComEd Thresholds (< 0¢ Cyan, 0-8¢ Green, 8-14¢ Orange, > 14¢ Red)
+      function getThresholdColor(price) {
+        if (price < 0) return '#06b6d4';
+        if (price < 8) return '#39b54a';
+        if (price <= 14) return '#d48238';
+        return '#c9002b';
+      }
+
+      // Evaluate ComEd Pricing Tier for Guidance Banner
+      function getPricingTier(price) {
+        if (price < 0) {
+          return {
+            tier: 'Negative',
+            title: 'Negative Pricing — Grid Surplus',
+            subtitle: 'Wholesale prices are below 0¢/kWh; ideal time for EV & heavy loads.',
+            bannerCls: 'bg-cyan-500/12 border-cyan-500/25',
+            dotCls: 'bg-cyan-500',
+            titleCls: 'text-cyan-700 dark:text-cyan-300',
+            subCls: 'text-cyan-700/80 dark:text-cyan-300/75',
+            pillCls: 'bg-cyan-500/20 text-cyan-700 dark:text-cyan-300',
+            textColor: 'text-cyan-500 dark:text-cyan-400'
+          };
+        }
+        if (price < 8) {
+          return {
+            tier: 'Low (<8¢)',
+            title: 'Low Hourly Rate — Good Time to Run Appliances',
+            subtitle: 'Prices are comfortably below ComEd’s 8¢/kWh threshold.',
+            bannerCls: 'bg-emerald-500/12 border-emerald-500/25',
+            dotCls: 'bg-emerald-500',
+            titleCls: 'text-emerald-700 dark:text-emerald-300',
+            subCls: 'text-emerald-700/80 dark:text-emerald-300/75',
+            pillCls: 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300',
+            textColor: 'text-emerald-600 dark:text-emerald-400'
+          };
+        }
+        if (price <= 14) {
+          return {
+            tier: 'Moderate (8–14¢)',
+            title: 'Moderate Demand — Watch Heavy Usage',
+            subtitle: 'Prices are in ComEd’s 8–14¢/kWh mid-tier band.',
+            bannerCls: 'bg-amber-500/12 border-amber-500/25',
+            dotCls: 'bg-amber-500',
+            titleCls: 'text-amber-700 dark:text-amber-300',
+            subCls: 'text-amber-700/80 dark:text-amber-300/75',
+            pillCls: 'bg-amber-500/20 text-amber-700 dark:text-amber-300',
+            textColor: 'text-amber-600 dark:text-amber-400'
+          };
+        }
+        return {
+          tier: 'High (>14¢)',
+          title: 'High Price Alert — Delay EV Charging & Laundry',
+          subtitle: 'Real-time wholesale prices exceed ComEd’s 14¢/kWh peak threshold.',
+          bannerCls: 'bg-rose-500/12 border-rose-500/25',
+          dotCls: 'bg-rose-500',
+          titleCls: 'text-rose-700 dark:text-rose-300',
+          subCls: 'text-rose-700/80 dark:text-rose-300/75',
+          pillCls: 'bg-rose-500/20 text-rose-700 dark:text-rose-300',
+          textColor: 'text-rose-600 dark:text-rose-400'
+        };
+      }
+
+      // Fetch ComEd JSON directly with automatic CORS Proxy fallback for local file:// widgets
+      async function fetchJsonWithFallback(url) {
+        try {
+          const directRes = await fetch(url, { cache: 'no-store' });
+          if (directRes.ok) {
+            return await directRes.json();
+          }
+        } catch (err) {
+          // Local file:// or strict browser CORS policy; retry via AllOrigins relay
+        }
+
+        const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`;
+        const proxyRes = await fetch(proxyUrl, { cache: 'no-store' });
+        if (!proxyRes.ok) {
+          throw new Error(`Proxy HTTP ${proxyRes.status}`);
+        }
+        return await proxyRes.json();
+      }
+
+      // Realistic fallback data generator if offline
+      function generateSimulatedData() {
+        const now = Date.now();
+        const rounded5Min = Math.floor(now / 300000) * 300000;
+        const points = [];
+        for (let i = 287; i >= 0; i--) {
+          const ts = rounded5Min - i * 300000;
+          const hour = getCTParts(ts).hour;
+          let base = 2.6;
+          if (hour >= 15 && hour <= 20) base = 8.4;
+          else if (hour >= 6 && hour <= 10) base = 4.5;
+          else if (hour >= 1 && hour <= 4) base = 0.8;
+          const wave = Math.sin(i * 0.14) * 1.4 + Math.cos(i * 0.05) * 0.9;
+          points.push({
+            millis: ts,
+            price: Number((base + wave).toFixed(1))
+          });
+        }
+        return {
+          hourAvg: points[points.length - 1].price,
+          hourAvgMillis: rounded5Min,
+          feed5Min: points
+        };
+      }
+
+      // Load Live ComEd Data
+      async function loadPricingData() {
+        el.refreshIcon.classList.add('animate-spin-once');
+        setTimeout(() => el.refreshIcon.classList.remove('animate-spin-once'), 650);
+
+        try {
+          const [avgData, feedData] = await Promise.all([
+            fetchJsonWithFallback(COMED_ENDPOINTS.currentHourAvg),
+            fetchJsonWithFallback(COMED_ENDPOINTS.fiveMinuteFeed)
+          ]);
+
+          if (!Array.isArray(feedData) || feedData.length === 0) {
+            throw new Error('Empty 5-minute feed');
+          }
+
+          const parsedFeed = feedData
+            .map((item) => ({
+              millis: Number(item.millisUTC),
+              price: parseFloat(item.price)
+            }))
+            .filter((item) => !Number.isNaN(item.millis) && !Number.isNaN(item.price))
+            .sort((a, b) => a.millis - b.millis);
+
+          const latestAvgItem = Array.isArray(avgData) && avgData.length > 0 ? avgData[0] : null;
+          state.feed5Min = parsedFeed;
+          state.hourAvg = latestAvgItem ? parseFloat(latestAvgItem.price) : parsedFeed[parsedFeed.length - 1].price;
+          state.hourAvgMillis = latestAvgItem ? Number(latestAvgItem.millisUTC) : parsedFeed[parsedFeed.length - 1].millis;
+          state.isSimulated = false;
+
+          el.liveBadge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20';
+          el.liveBadgeText.textContent = 'Live';
+        } catch (err) {
+          const sim = generateSimulatedData();
+          state.feed5Min = sim.feed5Min;
+          state.hourAvg = sim.hourAvg;
+          state.hourAvgMillis = sim.hourAvgMillis;
+          state.isSimulated = true;
+
+          el.liveBadge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20';
+          el.liveBadgeText.textContent = 'Offline Sim';
+        }
+
+        state.secondsRemaining = 300;
+        renderHeroAndStats();
+        renderChart();
+        renderAllWindowCharts();
+      }
+
+      // Render Hero Readouts, Status Banner, and 24h Stats
+      function renderHeroAndStats() {
+        if (!state.feed5Min.length) return;
+
+        const latestPoint = state.feed5Min[state.feed5Min.length - 1];
+        const realTimePrice = latestPoint.price;
+        const hourAvg = state.hourAvg !== null ? state.hourAvg : realTimePrice;
+
+        // Primary Hero: Real-Time Hourly Price
+        el.realTimePriceValue.textContent = formatPrice(realTimePrice);
+        el.currentHourWindow.textContent = `${formatCTTime(latestPoint.millis)} CT`;
+
+        // Secondary Hero: Current Hour Running Average & Delta
+        el.hourAvgPriceValue.textContent = `${formatPrice(hourAvg)}¢`;
+        const diff = realTimePrice - hourAvg;
+        if (Math.abs(diff) < 0.05) {
+          el.priceDeltaPill.textContent = '≈ Hour Avg';
+          el.priceDeltaPill.className = 'text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-white/[0.08] text-slate-600 dark:text-slate-300 tabular-nums';
+        } else if (diff > 0) {
+          el.priceDeltaPill.textContent = `▲ +${diff.toFixed(1)}¢ vs avg`;
+          el.priceDeltaPill.className = 'text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-rose-500/15 text-rose-600 dark:text-rose-400 tabular-nums';
+        } else {
+          el.priceDeltaPill.textContent = `▼ ${diff.toFixed(1)}¢ vs avg`;
+          el.priceDeltaPill.className = 'text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 tabular-nums';
+        }
+
+        // Guidance Banner
+        const tierInfo = getPricingTier(realTimePrice);
+        el.statusBanner.className = `mt-4 px-3.5 py-2.5 rounded-2xl border flex items-center justify-between gap-3 transition-colors duration-300 ${tierInfo.bannerCls}`;
+        el.statusDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${tierInfo.dotCls}`;
+        el.statusTitle.className = `text-xs font-bold truncate ${tierInfo.titleCls}`;
+        el.statusTitle.textContent = tierInfo.title;
+        el.statusSubtitle.className = `text-[11px] truncate ${tierInfo.subCls}`;
+        el.statusSubtitle.textContent = tierInfo.subtitle;
+        el.statusTierPill.className = `px-2.5 py-1 rounded-xl text-[11px] font-bold uppercase tracking-wide shrink-0 ${tierInfo.pillCls}`;
+        el.statusTierPill.textContent = tierInfo.tier;
+
+        // 24-Hour Summary Stats
+        let minPt = state.feed5Min[0];
+        let maxPt = state.feed5Min[0];
+        let sum = 0;
+
+        state.feed5Min.forEach((pt) => {
+          if (pt.price < minPt.price) minPt = pt;
+          if (pt.price > maxPt.price) maxPt = pt;
+          sum += pt.price;
+        });
+
+        const avg24 = sum / state.feed5Min.length;
+        el.statLow.textContent = `${formatPrice(minPt.price)}¢`;
+        el.statLowTime.textContent = `${formatCTTime(minPt.millis)} CT`;
+        el.statHigh.textContent = `${formatPrice(maxPt.price)}¢`;
+        el.statHighTime.textContent = `${formatCTTime(maxPt.millis)} CT`;
+        el.statAvg.textContent = `${formatPrice(avg24)}¢`;
+
+        // Footer Timestamp
+        el.lastUpdatedText.textContent = `Updated ${formatCTTime(Date.now())}`;
+
+        // Evaluate active Price Watch Timer against latest Real-Time Price
+        evaluatePriceWatch(realTimePrice);
+      }
+
+      // Reusable SVG Threshold Trend Chart Builder (used by Main Chart & Time-of-Day Window Charts)
+      function buildThresholdSvgChart({ svgEl, wrapperEl, tooltipEl, points, gradPrefix, leftPad = 36, rightPad = 8, topPad = 10, bottomPad = 10, isMainChart = false }) {
+        if (!svgEl || !wrapperEl) return;
+
+        const rect = wrapperEl.getBoundingClientRect();
+        const width = Math.max(220, Math.floor(rect.width || 440));
+        const height = Math.max(90, Math.floor(rect.height || 140));
+        svgEl.setAttribute('viewBox', `0 0 ${width} ${height}`);
+
+        if (!points || points.length < 2) {
+          svgEl.innerHTML = `<text x="${width / 2}" y="${height / 2}" text-anchor="middle" fill="#94a3b8" font-size="11">Waiting for interval data in this window...</text>`;
+          return;
+        }
+
+        const plotW = width - leftPad - rightPad;
+        const plotH = height - topPad - bottomPad;
+
+        const prices = points.map((p) => p.price);
+        let rawMin = Math.min(...prices, 0);
+        let rawMax = Math.max(...prices, 6);
+        const span = Math.max(2, rawMax - rawMin);
+        const yMin = Math.floor((rawMin - span * 0.08) * 2) / 2;
+        const yMax = Math.ceil((rawMax + span * 0.12) * 2) / 2;
+        const yRange = Math.max(1, yMax - yMin);
+
+        const yForPrice = (price) => topPad + plotH - ((price - yMin) / yRange) * plotH;
+        const xForIndex = (idx) => leftPad + (idx / (points.length - 1)) * plotW;
+
+        // Vertical gradient stops mapped accurately to 0¢ (cyan), 8¢ (green->orange), and 14¢ (orange->red)
+        const pctForY = (yVal) => {
+          const pct = ((yVal - topPad) / plotH) * 100;
+          return `${Math.max(0, Math.min(100, pct)).toFixed(2)}%`;
+        };
+
+        const y14 = pctForY(yForPrice(14));
+        const y8 = pctForY(yForPrice(8));
+        const y0 = pctForY(yForPrice(0));
+
+        const lineGradId = `${gradPrefix}-line`;
+        const areaGradId = `${gradPrefix}-area`;
+
+        // Y-axis ticks (3 to 4 clean gridlines)
+        const tickCount = isMainChart ? 4 : 3;
+        let gridHtml = '';
+        for (let i = 0; i <= tickCount; i++) {
+          const val = yMin + (yRange * i) / tickCount;
+          const y = yForPrice(val);
+          gridHtml += `
+            <line x1="${leftPad}" y1="${y}" x2="${width - rightPad}" y2="${y}" stroke="currentColor" stroke-opacity="0.09" stroke-dasharray="2 3" />
+            <text x="${leftPad - 6}" y="${y + 3}" text-anchor="end" fill="#94a3b8" font-size="9.5" font-weight="500">${val.toFixed(0)}¢</text>
+          `;
+        }
+
+        // Optional threshold reference lines (0¢, 8¢, 14¢) when visible inside the chart range
+        let refLinesHtml = '';
+        if (yMin < 0 && yMax > 0) {
+          const yZero = yForPrice(0);
+          refLinesHtml += `<line x1="${leftPad}" y1="${yZero}" x2="${width - rightPad}" y2="${yZero}" stroke="#06b6d4" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3 3" />`;
+        }
+        if (yMax >= 8 && yMin <= 8) {
+          const yEight = yForPrice(8);
+          refLinesHtml += `<line x1="${leftPad}" y1="${yEight}" x2="${width - rightPad}" y2="${yEight}" stroke="#d48238" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3 3" />`;
+        }
+        if (yMax >= 14 && yMin <= 14) {
+          const yFourteen = yForPrice(14);
+          refLinesHtml += `<line x1="${leftPad}" y1="${yFourteen}" x2="${width - rightPad}" y2="${yFourteen}" stroke="#c9002b" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="3 3" />`;
+        }
+
+        // Polyline & Area Paths
+        const coords = points.map((pt, idx) => ({
+          x: xForIndex(idx),
+          y: yForPrice(pt.price),
+          pt
+        }));
+
+        const linePath = coords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+        const baselineY = Math.min(topPad + plotH, Math.max(topPad, yForPrice(0)));
+        const areaPath = `${linePath} L${coords[coords.length - 1].x.toFixed(1)},${baselineY.toFixed(1)} L${coords[0].x.toFixed(1)},${baselineY.toFixed(1)} Z`;
+
+        const lastCoord = coords[coords.length - 1];
+        const lastColor = getThresholdColor(lastCoord.pt.price);
+
+        svgEl.innerHTML = `
+          <defs>
+            <linearGradient id="${lineGradId}" x1="0" y1="${topPad}" x2="0" y2="${topPad + plotH}" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#c9002b" />
+              <stop offset="${y14}" stop-color="#c9002b" />
+              <stop offset="${y14}" stop-color="#d48238" />
+              <stop offset="${y8}" stop-color="#d48238" />
+              <stop offset="${y8}" stop-color="#39b54a" />
+              <stop offset="${y0}" stop-color="#39b54a" />
+              <stop offset="${y0}" stop-color="#06b6d4" />
+              <stop offset="100%" stop-color="#06b6d4" />
+            </linearGradient>
+            <linearGradient id="${areaGradId}" x1="0" y1="${topPad}" x2="0" y2="${topPad + plotH}" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#c9002b" stop-opacity="0.28" />
+              <stop offset="${y14}" stop-color="#c9002b" stop-opacity="0.22" />
+              <stop offset="${y14}" stop-color="#d48238" stop-opacity="0.22" />
+              <stop offset="${y8}" stop-color="#d48238" stop-opacity="0.18" />
+              <stop offset="${y8}" stop-color="#39b54a" stop-opacity="0.22" />
+              <stop offset="${y0}" stop-color="#39b54a" stop-opacity="0.14" />
+              <stop offset="${y0}" stop-color="#06b6d4" stop-opacity="0.26" />
+              <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.12" />
+            </linearGradient>
+          </defs>
+
+          <g class="text-slate-500 dark:text-slate-400">${gridHtml}</g>
+          ${refLinesHtml}
+
+          <path d="${areaPath}" fill="url(#${areaGradId})" />
+          <path d="${linePath}" fill="none" stroke="url(#${lineGradId})" stroke-width="${isMainChart ? 2.4 : 2}" stroke-linecap="round" stroke-linejoin="round" />
+
+          <!-- Latest point dot -->
+          <circle cx="${lastCoord.x}" cy="${lastCoord.y}" r="${isMainChart ? 3.8 : 3}" fill="${lastColor}" stroke="#ffffff" stroke-width="1.5" />
+
+          <!-- Interactive Hover Crosshair -->
+          <g class="hover-guide" style="opacity:0">
+            <line class="hover-line" x1="0" y1="${topPad}" x2="0" y2="${topPad + plotH}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="2 2" />
+            <circle class="hover-dot" cx="0" cy="0" r="4.5" fill="#39b54a" stroke="#ffffff" stroke-width="1.75" />
+          </g>
+        `;
+
+        // Attach pointer & touch hover scrubbing
+        const guide = svgEl.querySelector('.hover-guide');
+        const guideLine = svgEl.querySelector('.hover-line');
+        const guideDot = svgEl.querySelector('.hover-dot');
+
+        const handleScrub = (clientX) => {
+          const box = wrapperEl.getBoundingClientRect();
+          const relX = clientX - box.left;
+          const clampedX = Math.max(leftPad, Math.min(width - rightPad, relX));
+          const ratio = (clampedX - leftPad) / Math.max(1, plotW);
+          const idx = Math.round(ratio * (coords.length - 1));
+          const target = coords[Math.max(0, Math.min(coords.length - 1, idx))];
+
+          const dotColor = getThresholdColor(target.pt.price);
+          guide.style.opacity = '1';
+          guideLine.setAttribute('x1', target.x);
+          guideLine.setAttribute('x2', target.x);
+          guideDot.setAttribute('cx', target.x);
+          guideDot.setAttribute('cy', target.y);
+          guideDot.setAttribute('fill', dotColor);
+
+          if (tooltipEl) {
+            tooltipEl.style.opacity = '1';
+            const priceNode = tooltipEl.querySelector('#tooltipPrice, .tip-price');
+            const timeNode = tooltipEl.querySelector('#tooltipTime, .tip-time');
+            if (priceNode) {
+              priceNode.textContent = `${formatPrice(target.pt.price)} ¢/kWh`;
+              priceNode.style.color = dotColor;
+            }
+            if (timeNode) {
+              timeNode.textContent = `${formatCTTime(target.pt.millis)} CT`;
+            }
+
+            const tipW = tooltipEl.offsetWidth || 105;
+            const leftPos = Math.min(box.width - tipW - 6, Math.max(leftPad, target.x - tipW / 2));
+            tooltipEl.style.left = `${leftPos}px`;
+          }
+        };
+
+        const hideScrub = () => {
+          guide.style.opacity = '0';
+          if (tooltipEl) tooltipEl.style.opacity = '0';
+        };
+
+        wrapperEl.onmousemove = (e) => handleScrub(e.clientX);
+        wrapperEl.onmouseleave = hideScrub;
+        wrapperEl.ontouchstart = (e) => {
+          if (e.touches && e.touches[0]) handleScrub(e.touches[0].clientX);
+        };
+        wrapperEl.ontouchmove = (e) => {
+          if (e.touches && e.touches[0]) handleScrub(e.touches[0].clientX);
+        };
+        wrapperEl.ontouchend = hideScrub;
+      }
+
+      // Render Main 5-Minute Trend Chart + Intermediate X-Axis Ticks
+      function renderChart() {
+        if (!state.feed5Min.length) return;
+
+        const latestMillis = state.feed5Min[state.feed5Min.length - 1].millis;
+        const cutoffMillis = latestMillis - state.timeframeHours * 3600 * 1000;
+        const filtered = state.feed5Min.filter((p) => p.millis >= cutoffMillis);
+        const points = filtered.length >= 2 ? filtered : state.feed5Min.slice(-24);
+
+        buildThresholdSvgChart({
+          svgEl: el.priceChart,
+          wrapperEl: el.chartWrapper,
+          tooltipEl: el.chartTooltip,
+          points,
+          gradPrefix: 'mainChartGrad',
+          leftPad: 36,
+          rightPad: 8,
+          topPad: 10,
+          bottomPad: 10,
+          isMainChart: true
+        });
+
+        // Populate 6 evenly spaced X-axis timestamps across the active timeframe
+        if (points.length >= 2 && el.mainXAxisLabels) {
+          const tickCount = 6;
+          const labels = [];
+          for (let i = 0; i < tickCount; i++) {
+            if (i === tickCount - 1) {
+              labels.push(`<span>Now</span>`);
+            } else {
+              const idx = Math.floor((i / (tickCount - 1)) * (points.length - 1));
+              labels.push(`<span>${formatCTTime(points[idx].millis)}</span>`);
+            }
+          }
+          el.mainXAxisLabels.innerHTML = labels.join('');
+        }
+      }
+
+      // Filter points for the most recent completed or active Time-of-Day Window (CT)
+      function extractRecentWindowPoints(startHour, endHour, crossesMidnight) {
+        if (!state.feed5Min.length) return { points: [], isActive: false, dateLabel: '--' };
+
+        const latestMillis = state.feed5Min[state.feed5Min.length - 1].millis;
+        const nowCT = getCTParts(latestMillis);
+        const currentHour = nowCT.hour;
+
+        // Determine whether the window is currently active
+        let isActive = false;
+        if (crossesMidnight) {
+          isActive = currentHour >= startHour || currentHour < endHour;
+        } else {
+          isActive = currentHour >= startHour && currentHour < endHour;
+        }
+
+        // Collect all feed points falling within the target hour range, then take the most recent contiguous block
+        const matching = state.feed5Min.filter((pt) => {
+          const h = getCTParts(pt.millis).hour;
+          if (crossesMidnight) {
+            return h >= startHour || h < endHour;
+          }
+          return h >= startHour && h < endHour;
+        });
+
+        if (!matching.length) {
+          return { points: [], isActive, dateLabel: 'No data yet' };
+        }
+
+        // Walk backward from the latest matching point until a gap > 45 minutes separates sessions
+        const session = [matching[matching.length - 1]];
+        for (let i = matching.length - 2; i >= 0; i--) {
+          if (session[0].millis - matching[i].millis <= 45 * 60 * 1000) {
+            session.unshift(matching[i]);
+          } else {
+            break;
+          }
+        }
+
+        const dateLabel = formatCTShortDate(session[session.length - 1].millis);
+        return { points: session, isActive, dateLabel };
+      }
+
+      // Render the 3 Time-of-Day Window Charts (Overnight, Morning, Evening)
+      function renderAllWindowCharts() {
+        const windows = [
+          {
+            startHour: 21,
+            endHour: 7,
+            crossesMidnight: true,
+            svgId: 'winOvernightChart',
+            wrapId: 'winOvernightWrapper',
+            tipId: 'winOvernightTooltip',
+            avgId: 'winOvernightAvg',
+            extremeId: 'winOvernightLow',
+            extremeType: 'min',
+            badgeId: 'winOvernightBadge',
+            dateId: 'winOvernightDateLabel',
+            gradPrefix: 'winOvernightGrad'
+          },
+          {
+            startHour: 5,
+            endHour: 11,
+            crossesMidnight: false,
+            svgId: 'winMorningChart',
+            wrapId: 'winMorningWrapper',
+            tipId: 'winMorningTooltip',
+            avgId: 'winMorningAvg',
+            extremeId: 'winMorningHigh',
+            extremeType: 'max',
+            badgeId: 'winMorningBadge',
+            dateId: 'winMorningDateLabel',
+            gradPrefix: 'winMorningGrad'
+          },
+          {
+            startHour: 15,
+            endHour: 22,
+            crossesMidnight: false,
+            svgId: 'winEveningChart',
+            wrapId: 'winEveningWrapper',
+            tipId: 'winEveningTooltip',
+            avgId: 'winEveningAvg',
+            extremeId: 'winEveningHigh',
+            extremeType: 'max',
+            badgeId: 'winEveningBadge',
+            dateId: 'winEveningDateLabel',
+            gradPrefix: 'winEveningGrad'
+          }
+        ];
+
+        windows.forEach((win) => {
+          const { points, isActive, dateLabel } = extractRecentWindowPoints(win.startHour, win.endHour, win.crossesMidnight);
+          const avgEl = document.getElementById(win.avgId);
+          const extremeEl = document.getElementById(win.extremeId);
+          const badgeEl = document.getElementById(win.badgeId);
+          const dateEl = document.getElementById(win.dateId);
+
+          if (badgeEl) badgeEl.classList.toggle('hidden', !isActive);
+          if (dateEl) dateEl.textContent = isActive ? `Today • Live` : dateLabel;
+
+          if (points.length > 0) {
+            const prices = points.map((p) => p.price);
+            const avgVal = prices.reduce((a, b) => a + b, 0) / prices.length;
+            const extremeVal = win.extremeType === 'min' ? Math.min(...prices) : Math.max(...prices);
+            if (avgEl) avgEl.textContent = `${formatPrice(avgVal)}¢`;
+            if (extremeEl) extremeEl.textContent = `${formatPrice(extremeVal)}¢`;
+          } else {
+            if (avgEl) avgEl.textContent = '--.-¢';
+            if (extremeEl) extremeEl.textContent = '--.-¢';
+          }
+
+          buildThresholdSvgChart({
+            svgEl: document.getElementById(win.svgId),
+            wrapperEl: document.getElementById(win.wrapId),
+            tooltipEl: document.getElementById(win.tipId),
+            points,
+            gradPrefix: win.gradPrefix,
+            leftPad: 32,
+            rightPad: 6,
+            topPad: 8,
+            bottomPad: 8,
+            isMainChart: false
+          });
+        });
+      }
+
+      // Desktop Corner Positioning & Transparent Wallpaper Backdrop
+      function applyDesktopLayout() {
+        const isDark = document.documentElement.classList.contains('dark');
+        el.appBody.classList.remove(
+          'desktop-wallpaper-dark',
+          'desktop-wallpaper-light',
+          'desktop-wallpaper-transparent',
+          'items-start',
+          'items-center',
+          'items-end',
+          'justify-start',
+          'justify-center',
+          'justify-end',
+          'pt-10',
+          'pb-16'
+        );
+
+        if (state.isTransparent) {
+          el.appBody.classList.add('desktop-wallpaper-transparent');
+          el.transparentToggle.textContent = 'On';
+          el.transparentToggle.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-sky-500 text-white transition';
+        } else {
+          el.appBody.classList.add(isDark ? 'desktop-wallpaper-dark' : 'desktop-wallpaper-light');
+          el.transparentToggle.textContent = 'Off';
+          el.transparentToggle.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-slate-200 transition';
+        }
+
+        const posMap = {
+          'top-left': ['items-start', 'justify-start', 'pt-10'],
+          'top-right': ['items-start', 'justify-end', 'pt-10'],
+          'center': ['items-center', 'justify-center'],
+          'bottom-left': ['items-end', 'justify-start', 'pb-16'],
+          'bottom-right': ['items-end', 'justify-end', 'pb-16']
+        };
+        const chosen = posMap[state.position] || posMap['center'];
+        el.appBody.classList.add(...chosen);
+
+        document.querySelectorAll('.pos-btn').forEach((btn) => {
+          const active = btn.dataset.pos === state.position;
+          btn.className = active
+            ? 'pos-btn py-1.5 px-2 rounded-lg border border-sky-500/40 bg-sky-500/15 text-[11px] font-semibold text-sky-600 dark:text-sky-300 transition'
+            : 'pos-btn py-1.5 px-2 rounded-lg border border-slate-200 dark:border-white/10 hover:bg-sky-500/15 text-[11px] font-medium text-slate-700 dark:text-slate-300 transition';
+        });
+      }
+
+      // Web Audio Gentle Chime Synthesizer (works in Plash & browsers without external audio files)
+      function playAlertChime() {
+        if (!state.watch.soundEnabled) return;
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
+          const notes = [587.33, 880, 1174.66]; // D5 -> A5 -> D6 chime
+          notes.forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.14);
+            gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.14);
+            gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + idx * 0.14 + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + idx * 0.14 + 0.55);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(ctx.currentTime + idx * 0.14);
+            osc.stop(ctx.currentTime + idx * 0.14 + 0.6);
+          });
+        } catch (e) {
+          // Ignore audio context autoplay restrictions if triggered without gesture
+        }
+      }
+
+      // Send macOS Notification + In-Widget Alert + Chime
+      function triggerPriceAlert(currentPrice) {
+        const limitStr = formatPrice(state.watch.threshold);
+        const currStr = formatPrice(currentPrice);
+        const msg = `ComEd Real-Time Price rose to ${currStr}¢/kWh (above your ${limitStr}¢ watch limit).`;
+
+        el.watchTriggeredText.textContent = `Price hit ${currStr}¢ (above ${limitStr}¢ limit)`;
+        el.watchTriggeredBanner.classList.remove('hidden');
+        el.watchTimerCard.classList.add('border-rose-500/50', 'bg-rose-500/10');
+        playAlertChime();
+
+        if ('Notification' in window && Notification.permission === 'granted') {
+          try {
+            new Notification('ComEd Price Watch Alert ⚡', {
+              body: msg,
+              silent: false
+            });
+          } catch (e) {
+            // Fallback handled by in-widget banner and audio chime
+          }
+        }
+      }
+
+      function evaluatePriceWatch(currentPrice) {
+        if (!state.watch.active) return;
+        if (currentPrice > state.watch.threshold) {
+          if (!state.watch.hasAlertedForCurrentBreach) {
+            state.watch.hasAlertedForCurrentBreach = true;
+            triggerPriceAlert(currentPrice);
+          }
+        } else {
+          // Reset breach latch if price drops back below threshold while timer is still running
+          state.watch.hasAlertedForCurrentBreach = false;
+          el.watchTriggeredBanner.classList.add('hidden');
+          el.watchTimerCard.classList.remove('border-rose-500/50', 'bg-rose-500/10');
+        }
+      }
+
+      function formatTimerHMS(totalSecs) {
+        const hrs = Math.floor(totalSecs / 3600);
+        const mins = Math.floor((totalSecs % 3600) / 60);
+        const secs = totalSecs % 60;
+        if (hrs > 0) {
+          return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+
+      function updateWatchUI() {
+        const limitStr = formatPrice(state.watch.threshold);
+        el.watchThresholdInput.value = state.watch.threshold.toFixed(1);
+
+        document.querySelectorAll('.watch-dur-btn').forEach((btn) => {
+          const isSelected = Number(btn.dataset.mins) === state.watch.durationMins;
+          btn.className = isSelected
+            ? 'watch-dur-btn px-2 py-0.5 rounded-lg font-semibold bg-sky-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/30 transition'
+            : 'watch-dur-btn px-2 py-0.5 rounded-lg font-semibold bg-slate-200/70 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 hover:bg-slate-300/70 dark:hover:bg-white/10 transition';
+        });
+
+        el.soundOnIcon.classList.toggle('hidden', !state.watch.soundEnabled);
+        el.soundOffIcon.classList.toggle('hidden', state.watch.soundEnabled);
+
+        if (state.watch.active) {
+          el.watchActiveBadge.classList.remove('hidden');
+          el.watchCountdownDisplay.classList.remove('hidden');
+          el.watchCountdownDisplay.textContent = formatTimerHMS(state.watch.remainingSecs);
+          el.watchStatusText.textContent = `Monitoring for prices > ${limitStr}¢/kWh`;
+          el.watchToggleBtn.textContent = 'Stop';
+          el.watchToggleBtn.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-700 hover:bg-slate-800 dark:bg-white/15 dark:hover:bg-white/25 text-white transition active:scale-95';
+        } else {
+          el.watchActiveBadge.classList.add('hidden');
+          el.watchCountdownDisplay.classList.add('hidden');
+          el.watchStatusText.textContent = `Alert if price rises above ${limitStr}¢ while running`;
+          el.watchToggleBtn.textContent = 'Start';
+          el.watchToggleBtn.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-500 hover:bg-sky-600 text-white shadow-sm transition active:scale-95';
+          el.watchTriggeredBanner.classList.add('hidden');
+          el.watchTimerCard.classList.remove('border-rose-500/50', 'bg-rose-500/10');
+        }
+      }
+
+      // Timeframe Selector Buttons (6H / 12H / 24H)
+      document.querySelectorAll('.tf-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.timeframeHours = Number(btn.dataset.hours);
+          document.querySelectorAll('.tf-btn').forEach((b) => {
+            const active = b === btn;
+            b.className = active
+              ? 'tf-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold transition bg-white dark:bg-slate-700/90 text-slate-900 dark:text-white shadow-sm'
+              : 'tf-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+          });
+          renderChart();
+        });
+      });
+
+      // Desktop Position & Transparency Popover
+      el.positionMenuBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        el.positionPopover.classList.toggle('hidden');
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!el.positionPopover.contains(e.target) && e.target !== el.positionMenuBtn) {
+          el.positionPopover.classList.add('hidden');
+        }
+      });
+
+      document.querySelectorAll('.pos-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.position = btn.dataset.pos;
+          localStorage.setItem('comed_widget_pos', state.position);
+          applyDesktopLayout();
+        });
+      });
+
+      el.transparentToggle.addEventListener('click', () => {
+        state.isTransparent = !state.isTransparent;
+        localStorage.setItem('comed_widget_transparent', String(state.isTransparent));
+        applyDesktopLayout();
+      });
+
+      // Compact Widget Mode Toggle
+      el.compactToggle.addEventListener('click', () => {
+        state.isCompact = !state.isCompact;
+        el.fullDashboardBody.classList.toggle('hidden', state.isCompact);
+        el.widgetContainer.classList.toggle('max-w-[400px]', state.isCompact);
+        el.widgetContainer.classList.toggle('max-w-[540px]', !state.isCompact);
+        if (!state.isCompact) {
+          setTimeout(() => {
+            renderChart();
+            renderAllWindowCharts();
+          }, 50);
+        }
+      });
+
+      // Theme Toggle (Light / Dark)
+      el.themeToggle.addEventListener('click', () => {
+        document.documentElement.classList.toggle('dark');
+        applyDesktopLayout();
+      });
+
+      // Manual Refresh
+      el.refreshBtn.addEventListener('click', () => {
+        loadPricingData();
+      });
+
+      // Mac Widget Setup Modal
+      el.macHelpBtn.addEventListener('click', () => el.macHelpModal.classList.remove('hidden'));
+      el.closeMacHelpBtn.addEventListener('click', () => el.macHelpModal.classList.add('hidden'));
+      el.gotItBtn.addEventListener('click', () => el.macHelpModal.classList.add('hidden'));
+      el.macHelpModal.addEventListener('click', (e) => {
+        if (e.target === el.macHelpModal) el.macHelpModal.classList.add('hidden');
+      });
+
+      // Price Watch Timer Event Listeners
+      document.querySelectorAll('.watch-dur-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.watch.durationMins = Number(btn.dataset.mins);
+          localStorage.setItem('comed_watch_mins', String(state.watch.durationMins));
+          if (state.watch.active) {
+            state.watch.remainingSecs = state.watch.durationMins * 60;
+          }
+          updateWatchUI();
+        });
+      });
+
+      el.watchThresholdInput.addEventListener('change', () => {
+        const parsed = parseFloat(el.watchThresholdInput.value);
+        state.watch.threshold = Number.isNaN(parsed) ? 5.0 : parsed;
+        localStorage.setItem('comed_watch_limit', String(state.watch.threshold));
+        state.watch.hasAlertedForCurrentBreach = false;
+        updateWatchUI();
+        if (state.watch.active && state.feed5Min.length) {
+          evaluatePriceWatch(state.feed5Min[state.feed5Min.length - 1].price);
+        }
+      });
+
+      el.watchSoundBtn.addEventListener('click', () => {
+        state.watch.soundEnabled = !state.watch.soundEnabled;
+        localStorage.setItem('comed_watch_sound', String(state.watch.soundEnabled));
+        updateWatchUI();
+        if (state.watch.soundEnabled) playAlertChime();
+      });
+
+      el.watchToggleBtn.addEventListener('click', async () => {
+        if (!state.watch.active) {
+          // Request macOS Notification permission on user click if available
+          if ('Notification' in window && Notification.permission === 'default') {
+            try {
+              await Notification.requestPermission();
+            } catch (e) {
+              // Continue with audio chime + visual alert if notifications are unsupported in wrapper
+            }
+          }
+          state.watch.active = true;
+          state.watch.remainingSecs = state.watch.durationMins * 60;
+          state.watch.hasAlertedForCurrentBreach = false;
+          updateWatchUI();
+
+          // Immediately check current real-time price when timer starts
+          if (state.feed5Min.length) {
+            evaluatePriceWatch(state.feed5Min[state.feed5Min.length - 1].price);
+          }
+        } else {
+          state.watch.active = false;
+          state.watch.hasAlertedForCurrentBreach = false;
+          updateWatchUI();
+        }
+      });
+
+      el.dismissAlertBtn.addEventListener('click', () => {
+        el.watchTriggeredBanner.classList.add('hidden');
+        el.watchTimerCard.classList.remove('border-rose-500/50', 'bg-rose-500/10');
+      });
+
+      // Auto-Refresh 5-Minute Countdown & Active Price Watch Timer
+      setInterval(() => {
+        state.secondsRemaining -= 1;
+        if (state.secondsRemaining <= 0) {
+          loadPricingData();
+        } else {
+          const mins = Math.floor(state.secondsRemaining / 60);
+          const secs = String(state.secondsRemaining % 60).padStart(2, '0');
+          el.countdownText.textContent = `Next in ${mins}:${secs}`;
+        }
+
+        if (state.watch.active) {
+          state.watch.remainingSecs -= 1;
+          if (state.watch.remainingSecs <= 0) {
+            state.watch.active = false;
+            state.watch.hasAlertedForCurrentBreach = false;
+            updateWatchUI();
+          } else {
+            el.watchCountdownDisplay.textContent = formatTimerHMS(state.watch.remainingSecs);
+          }
+        }
+      }, 1000);
+
+      // Responsive SVG Resize
+      window.addEventListener('resize', () => {
+        if (!state.isCompact) {
+          renderChart();
+          renderAllWindowCharts();
+        }
+      });
+
+      // Initialize on Window Load
+      window.addEventListener('load', () => {
+        applyDesktopLayout();
+        updateWatchUI();
+        loadPricingData();
+      });
+    })();
+  </script>
+</body>
+</html>
